@@ -461,7 +461,7 @@ function pintarMapa(E) {
 // ------------------------------------------------------------ arranque
 (async () => {
   perfil = remote.perfilLocal();
-  if (MODO_PRACTICA) { perfil = perfil || await remote.login('admin'); perfil.rol = 'admin'; return cargar(); }
+  if (MODO_PRACTICA) { perfil = perfil || await remote.login('Demo'); perfil.rol = 'admin'; return cargar(); }
   if (!perfil || !['supervisor', 'admin'].includes(perfil.rol)) return vistaLogin();
   const { data } = await remote.sb().auth.getSession();
   if (!data.session) return vistaLogin('Tu sesión venció, vuelve a entrar.');

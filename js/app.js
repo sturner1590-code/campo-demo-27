@@ -65,7 +65,7 @@ async function vistaInicio() {
   const punto = store.pref.get('punto');
   const pend = MODO_PRACTICA ? 0 : await store.contar('pendientes');
   const hoy = new Date().toDateString();
-  const locales = MODO_PRACTICA ? await store.todos('practica')
+  const locales = MODO_PRACTICA ? (await store.todos('practica')).filter((r) => !r.prueba)
     : [...await store.todos('pendientes'), ...await store.todos('enviadas')];
   const deHoy = locales.filter((r) => r.fin && new Date(r.fin).toDateString() === hoy);
   const enCurso = store.pref.get('en_curso');

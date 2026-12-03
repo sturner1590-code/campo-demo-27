@@ -85,7 +85,7 @@ export async function sincronizar() {
 // ---------------- Datos para el encuestador ----------------
 export async function miAvance() {
   if (MODO_PRACTICA) {
-    const t = await store.todos('practica'); const out = {};
+    const t = (await store.todos('practica')).filter((r) => !r.prueba); const out = {};
     t.forEach((r) => { out[r.estado] = (out[r.estado] || 0) + 1; }); return out;
   }
   if (!navigator.onLine) return null;
