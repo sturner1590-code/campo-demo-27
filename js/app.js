@@ -592,7 +592,7 @@ function modoSecreto() {
     ov.innerHTML = `<div class="sec-top"><span>🔒 Respuesta secreta · el encuestador no la ve</span><span>Boleta ${n + 1}</span></div>
       <div class="sec-preg">${s.pregunta}</div>
       <div class="sec-cuerpo">${cuerpo}</div>
-      <div class="sec-acc"><button class="btn primario enorme" id="b-depositar" disabled>Doblar y depositar en la urna</button></div>
+      <div class="sec-acc"><button class="btn primario enorme" id="b-depositar" disabled>Marque una opción en la boleta</button></div>
       <div class="urna-wrap" hidden>${URNA_SVG}</div>`;
     ov.scrollTop = 0;
     let elegido = null;
@@ -601,6 +601,8 @@ function modoSecreto() {
       elegido = b.dataset.v;
       ov.querySelectorAll('.recuadro, .btn-fuera').forEach((x) => x.classList.toggle('marcado', x === b));
       btnDep.disabled = false;
+      btnDep.textContent = '✓ Doblar y depositar en la urna';
+      btnDep.classList.remove('listo'); void btnDep.offsetWidth; btnDep.classList.add('listo');   // reinicia el pulso
     });
     btnDep.onclick = () => {
       if (!elegido) return;
