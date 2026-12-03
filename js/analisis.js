@@ -159,7 +159,8 @@ export const margen = (n, deff = 1.5) => (n ? 1.96 * Math.sqrt((0.25 * deff) / n
 
 // ------------------------------------------------------------ exportación
 const META_COLS = ['folio', 'estado', 'revision', 'encuestador', 'seccion', 'municipio', 'region', 'sexo', 'edad',
-  'grupo_edad', 'nse', 'inicio', 'fin', 'duracion_min', 'lat', 'lng', 'gps_precision', 'peso'];
+  'grupo_edad', 'nse', 'inicio', 'fin', 'duracion_min', 'lat', 'lng', 'gps_precision', 'peso',
+  'seg_por_pregunta', 'pct_primera_opcion', 'pct_pantallas_rapidas', 'boleta_seg', 'verificacion'];
 
 export function exportarExcel(encuestas, encuestadores, config, verVotos) {
   const XLSX = window.XLSX;
@@ -176,6 +177,9 @@ export function exportarExcel(encuestas, encuestadores, config, verVotos) {
       nse: calcularNSE(r.respuestas || {}, config.nse_puntos) || '', inicio: r.inicio, fin: r.fin,
       duracion_min: r.duracion_seg ? +(r.duracion_seg / 60).toFixed(1) : '', lat: r.lat, lng: r.lng,
       gps_precision: r.gps_precision, peso: pesos.has(r.id) ? +pesos.get(r.id).toFixed(4) : '',
+      seg_por_pregunta: r.calidad?.seg_por_pregunta ?? '', pct_primera_opcion: r.calidad?.pct_primera ?? '',
+      pct_pantallas_rapidas: r.calidad?.pct_rapidas ?? '', boleta_seg: r.respuestas?.D_seg ?? '',
+      verificacion: r.contacto ? (r.contacto.resultado || 'pendiente') : 'sin_telefono',
     };
     vars.forEach((k) => {
       const v = valor(r, k);

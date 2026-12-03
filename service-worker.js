@@ -1,5 +1,5 @@
 // Cambiar CACHE_NAME en cada deploy para forzar la actualización en las tabletas.
-const CACHE_NAME = 'encuesta-nl27-v9';
+const CACHE_NAME = 'encuesta-nl27-v11';
 const ARCHIVOS = [
   './', './index.html', './admin.html', './manifest.webmanifest',
   './css/app.css', './css/admin.css',
@@ -25,7 +25,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request).then((r) => {
+    // 'no-cache' = siempre pregunta al servidor si hay versión nueva (evita JS viejo tras un deploy)
+    fetch(e.request, { cache: 'no-cache' }).then((r) => {
       const copia = r.clone();
       caches.open(CACHE_NAME).then((c) => c.put(e.request, copia));
       return r;

@@ -186,6 +186,11 @@ export function construirPantallas(rot) {
   add({ id: 'H5', bloque: 'H', tipo: 'single', key: 'H5', texto: '¿Cuántos años lleva viviendo en Nuevo León?',
     opciones: [o('siempre', 'Toda la vida'), o('mas10', 'Más de 10 años'), o('menos10', 'Menos de 10 años')] });
 
+  // ---------------- Contacto para verificación (opcional) ----------------
+  add({ id: 'CONTACTO', bloque: 'H', tipo: 'contacto',
+    texto: 'Por último, y solo para verificar que se le realizó esta encuesta, ¿me podría dar su nombre y un teléfono?',
+    nota: 'Leer: «Un supervisor podría llamarle para confirmar que lo visitamos. Sus datos NO se juntan con sus respuestas y se borran después de la llamada.» Es opcional.' });
+
   return P;
 }
 
@@ -233,6 +238,9 @@ export function diccionario() {
         opciones: [...it.opciones, NSO] }));
     } else if (p.tipo === 'municipio') {
       D.push({ key: p.key, bloque: p.bloque, texto: p.texto, opciones: MUNICIPIOS.map((m) => o(m.nombre, m.nombre)) });
+    } else if (p.tipo === 'contacto') {
+      D.push({ key: 'contacto_dio', bloque: p.bloque, texto: '¿Dio datos de contacto para verificación? (los datos no se exportan)', tipo: 'single',
+        opciones: [o('si', 'Sí'), o('no', 'No')] });
     } else if (p.tipo === 'domicilio') {
       D.push({ key: 'F5', bloque: p.bloque, texto: '¿En qué municipio vive?', opciones: MUNICIPIOS.map((m) => o(m.nombre, m.nombre)) });
       D.push({ key: 'F6_colonia', bloque: p.bloque, texto: '¿En qué colonia vive?', tipo: 'text' });

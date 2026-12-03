@@ -89,3 +89,13 @@ body.panel { --serie: #2a5db0; font-size: 15px; }
 }
 .card.graf { overflow-x: auto; min-width: 0; }
 @media (max-width: 700px) { .mini-av { width: 60px; } .tabla th, .tabla td { padding: 6px 5px; } }
+
+.tag-cal { font-size: 11px; font-weight: 700; color: #8f1d13; background: #fde8e6; border-radius: 99px; padding: 1px 7px; white-space: nowrap; }
+.alertas-det { margin: 8px 0 0; padding-left: 18px; font-size: 14px; } .alertas-det li.calidad { color: var(--err); font-weight: 600; }
+.vres { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #eef1f5; white-space: nowrap; }
+.vres.confirmada { background: #e3f4ea; color: #155c35; } .vres.no_reconoce, .vres.numero_falso { background: #fde8e6; color: #8f1d13; }
+.vres.no_contesto { background: #fff1de; color: #8a4306; }
+.vbtns { display: flex; flex-wrap: wrap; gap: 4px; } .btn.ok { border-color: #1d7a46; color: #1d7a46; } .btn.mal { border-color: #b42318; color: #b42318; }
+a.tel { white-space: nowrap; font-weight: 600; text-decoration: none; color: var(--pri); }
+.kpi-fila.v { grid-template-columns: 2fr repeat(3, 1fr); margin-bottom: 12px; }
+@media (max-width: 1000px) { .kpi-fila.v { grid-template-columns: repeat(2, 1fr); } }

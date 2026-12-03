@@ -284,6 +284,11 @@ const aplica = (p) => (p.tipo === 'secreto' ? !E.r.D_estado : (!p.si || p.si(E.r
 
 function avanzar() {
   const p = pantallas[E.idx];
+  // tiempo en esta pantalla (se acumula si el encuestador regresa)
+  E.tiempos = E.tiempos || {};
+  const seg = E._t0 ? (Date.now() - E._t0) / 1000 : 0;
+  E.tiempos[p.id] = Math.round(((E.tiempos[p.id] || 0) + seg) * 10) / 10;
+  E._t0 = null;
   const fin = p.termina && p.termina(E.r);
   if (fin) return finalizar(fin);
   E.hist.push(E.idx);
@@ -315,6 +320,7 @@ function render() {
   const pos = visibles.indexOf(p);
   const pct = Math.round((pos / visibles.length) * 100);
   const atras = E.hist.some((i) => pantallas[i].tipo !== 'secreto');
+  E._t0 = Date.now();
 
   $app.innerHTML = `${cabecera(`<span class="reloj" id="reloj"></span><button class="btn-link menu" id="b-menu" aria-label="Opciones">⋯</button>`)}
   <div class="progreso"><i style="width:${pct}%"></i></div>
@@ -505,6 +511,26 @@ const RENDER = {
     };
   },
 
+  contacto(p, el, sig) {
+    const c = E.contacto || {};
+    el.innerHTML = `${encabezadoPregunta(p)}
+      <label>Nombre <small>(solo nombre de pila)</small><input id="in-nom" autocomplete="off" autocapitalize="words" value="${esc(c.nombre || '')}"></label>
+      <label>Teléfono <small>(10 dígitos)</small><input id="in-tel" type="tel" inputmode="tel" autocomplete="off" value="${esc(c.telefono || '')}"></label>
+      <p class="error" id="err-tel" hidden>El teléfono debe tener 10 dígitos.</p>
+      <button type="button" class="op ns" id="b-nodatos">Prefiere no dar sus datos</button>`;
+    el.querySelector('#b-nodatos').onclick = () => { E.contacto = null; E.r.contacto_dio = 'no'; avanzar(); };
+    sig.hidden = false; sig.textContent = 'Guardar y terminar →';
+    sig.onclick = () => {
+      const tel = el.querySelector('#in-tel').value.replace(/\D/g, '');
+      const nom = el.querySelector('#in-nom').value.trim();
+      if (!tel && !nom) { E.contacto = null; E.r.contacto_dio = 'no'; return avanzar(); }
+      if (tel.length !== 10) { el.querySelector('#err-tel').hidden = false; return; }
+      E.contacto = { nombre: nom.slice(0, 60), telefono: tel };
+      E.r.contacto_dio = 'si';
+      avanzar();
+    };
+  },
+
   async cuota(p, el, sig) {
     const edad = E.r.F2; const sexo = E.r.F4;
     const grupo = remote.grupoEdad(edad);
@@ -609,6 +635,38 @@ window.addEventListener('popstate', () => {
   if (document.body.classList.contains('en-secreto')) history.pushState({ secreto: true }, '');
 });
 
+// ---------------------------------------------------------------- calidad
+// Indicadores para detectar entrevistas inventadas o llenadas sin preguntar.
+function calcularCalidad() {
+  const t = E.tiempos || {};
+  const NO_CUENTAN = new Set(['secreto', 'cuota', 'contacto']);
+  let seg = 0; let nPreg = 0; let rapidas = 0; let pantallasPreg = 0; let primeras = 0; let contestadas = 0;
+  pantallas.forEach((p) => {
+    if (t[p.id] === undefined || NO_CUENTAN.has(p.tipo)) return;
+    const items = p.tipo === 'compuesta' ? p.items.filter((it) => E.r[it.key] !== undefined) : [p];
+    const n = Math.max(1, items.length);
+    seg += t[p.id]; nPreg += n; pantallasPreg++;
+    if (t[p.id] / n < 1.5) rapidas++;
+    // ¿eligió la primera opción visible? (patrón de "siempre la primera")
+    if (p.bloque === 'F') return;
+    const evaluar = (key, ops, excluir) => {
+      const v = E.r[key]; if (v === undefined || v === 'ns' || !ops || !ops.length) return;
+      const vis = ops.filter(Boolean).filter((x) => !excluir || x.v !== E.r[excluir]);
+      contestadas++; if (vis[0] && vis[0].v === v) primeras++;
+    };
+    if (p.tipo === 'single') evaluar(p.key, p.opciones, p.excluir);
+    if (p.tipo === 'compuesta') p.items.forEach((it) => { if (!it.lista) evaluar(it.key, it.opciones); });
+  });
+  return {
+    seg_por_pregunta: nPreg ? Math.round((seg / nPreg) * 10) / 10 : null,
+    pct_rapidas: pantallasPreg ? Math.round((100 * rapidas) / pantallasPreg) : null,
+    pct_primera: contestadas >= 10 ? Math.round((100 * primeras) / contestadas) : null,
+    n_preguntas: nPreg,
+    boleta_seg: E.r.D_seg ?? null,
+    tiempos: t,
+  };
+}
+
 // ---------------------------------------------------------------- finalizar
 async function finalizar(estado) {
   clearInterval(timerInt);
@@ -627,6 +685,7 @@ async function finalizar(estado) {
     lat: E.gps?.lat ?? null, lng: E.gps?.lng ?? null, gps_precision: E.gps?.precision ?? null,
     inicio: E.inicio, fin: fin.toISOString(), duracion_seg: Math.round((fin - new Date(E.inicio)) / 1000),
     respuestas: E.r, rotaciones: E.rot, voto: E.voto || {},
+    calidad: calcularCalidad(), contacto: E.contacto || null,
     dispositivo: navigator.userAgent.slice(0, 180), app_version: APP_VERSION,
   };
   if (MODO_PRACTICA) Object.assign(reg, { encuestador_id: perfil.usuario, encuestador_usuario: perfil.usuario, encuestador_nombre: perfil.nombre });

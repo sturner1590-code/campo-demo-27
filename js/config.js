@@ -12,4 +12,11 @@ export const ENTREVISTAS_POR_SECCION = 12;
 export const DURACION_MINIMA_MIN = 4;        // menos que esto se marca como sospechosa
 export const GPS_PRECISION_MAX_M = 150;      // precisión peor que esto se marca
 
+// Alertas de calidad (pestaña Supervisión)
+export const SEG_POR_PREGUNTA_MIN = 3;       // promedio de segundos por pregunta; menos = sospechosa
+export const PCT_PRIMERA_MAX = 70;           // % de respuestas que son la primera opción; más = sospechosa
+export const BOLETA_SEG_MIN = 15;            // segundos totales en las boletas; menos = sospechosa
+export const MIN_ENTRE_ENTREVISTAS = 3;      // minutos entre terminar una y empezar otra; menos = sospechosa
+export const PCT_VERIFICAR = 20;             // % de entrevistas a verificar por llamada
+
 export const MODO_PRACTICA = !SUPABASE_URL;

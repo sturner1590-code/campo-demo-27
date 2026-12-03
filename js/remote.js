@@ -152,6 +152,9 @@ export async function cargarPanel(perfil) {
     c.from('secciones').select('*').order('seccion').then((r) => r.data || []),
     c.from('config').select('*').then((r) => r.data || []),
   ]);
+  const verif = await paginar(() => c.from('verificacion').select('*'));
+  const mv = new Map(verif.map((v) => [v.encuesta_id, v]));
+  encuestas.forEach((r) => { const v = mv.get(r.id); if (v) r.contacto = v; });
   const verVotos = perfil.rol === 'admin';
   if (verVotos) {
     const votos = await paginar(() => c.from('votos').select('*'));
@@ -170,6 +173,23 @@ export async function revisar(id, revision, nota, perfil) {
   }
   const { error } = await sb().from('encuestas').update({ revision, revision_nota: nota, revisado_por: perfil.id }).eq('id', id);
   if (error) throw error;
+}
+
+// Resultado de la llamada de verificación. Al cerrar (confirmada / no la reconoce /
+// número falso) se borran nombre y teléfono; "no contestó" los conserva para reintentar.
+export const RESULTADOS_FINALES = ['confirmada', 'no_reconoce', 'numero_falso'];
+export async function registrarLlamada(id, resultado, nota, perfil, intentosPrevios = 0) {
+  const final = RESULTADOS_FINALES.includes(resultado);
+  const cambios = { resultado, nota, intentos: intentosPrevios + 1, llamado_por: MODO_PRACTICA ? null : perfil.id,
+    actualizado: new Date().toISOString(), ...(final ? { nombre: null, telefono: null } : {}) };
+  if (MODO_PRACTICA) {
+    const t = await store.todos('practica'); const r = t.find((x) => x.id === id);
+    if (r && r.contacto) { Object.assign(r.contacto, cambios); await store.guardar('practica', r); }
+    return cambios;
+  }
+  const { error } = await sb().from('verificacion').update(cambios).eq('encuesta_id', id);
+  if (error) throw error;
+  return cambios;
 }
 
 export async function corregirSeccion(id, cambios) {
