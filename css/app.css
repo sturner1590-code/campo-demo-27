@@ -206,3 +206,19 @@ body.en-secreto { overflow: hidden; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
 .chip { min-height: 44px; padding: 8px 14px; border-radius: 99px; border: 1.5px solid var(--line); background: #fff; font-weight: 600; cursor: pointer; }
 .chip.sel { background: var(--sel); border-color: var(--sel); color: #fff; }
+
+/* ===================== Selector de colonia (lista propia, funciona en iPhone) ===================== */
+label[for="in-col"], label[for="in-colz"] { margin-bottom: 0; }
+.col-wrap { margin: 6px 0 12px; }
+.col-wrap input { display: block; width: 100%; min-height: 52px; padding: 10px 12px; border: 1.5px solid var(--line);
+  border-radius: 10px; background: #fff; font-size: 18px; }
+.col-wrap input:focus { outline: none; border-color: var(--pri); box-shadow: 0 0 0 3px rgba(31,79,163,.15); }
+.lista-col { margin-top: 6px; max-height: 42vh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  background: #fff; border: 1.5px solid var(--pri); border-radius: 12px; box-shadow: 0 8px 20px rgba(20,35,61,.12); }
+.col-tit { position: sticky; top: 0; background: #eef3fb; color: var(--ink2); font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .04em; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.col-item { display: block; width: 100%; text-align: left; min-height: 48px; padding: 12px 14px; border: 0; border-bottom: 1px solid #eef1f5;
+  background: #fff; font-size: 17px; cursor: pointer; }
+.col-item:active, .col-item:hover { background: #eef3fb; }
+.col-item.cerca { font-weight: 700; }
+.col-vacio { padding: 12px 14px; color: var(--ink2); font-size: 14px; }

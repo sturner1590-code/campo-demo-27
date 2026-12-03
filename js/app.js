@@ -150,7 +150,64 @@ async function sincronizarUI(manual) {
 // ---------------------------------------------------------------- zona de trabajo
 // Solo municipio y colonia (o la ubicación). La sección electoral se deduce
 // sin mostrarse: el encuestador nunca la ve ni la escribe.
-const listaColonias = (mun) => `<datalist id="dl-col">${geo.coloniasDe(mun).map((c) => `<option value="${esc(c.nombre)}"></option>`).join('')}</datalist>`;
+const listaColonias = () => '';   // (reemplazado por selectorColonia; se deja para compatibilidad)
+
+// ---------------------------------------------------------------- selector de colonia
+// Lista desplegable propia (el <datalist> nativo no funciona bien en iPhone).
+// Se abre al tocar el campo, filtra mientras se escribe (sin importar acentos)
+// y muestra primero las colonias cercanas si hay GPS.
+const normTxt = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+function selectorColonia(input, { municipio, cercanas = () => [], onElegir = () => {} }) {
+  const caja = document.createElement('div');
+  caja.className = 'lista-col'; caja.hidden = true;
+  input.insertAdjacentElement('afterend', caja);
+  input.setAttribute('autocomplete', 'off'); input.setAttribute('autocorrect', 'off');
+  input.setAttribute('spellcheck', 'false'); input.removeAttribute('list');
+  let abierta = false;
+
+  const item = (n, extra = '') => `<button type="button" class="col-item ${extra}" data-n="${esc(n)}">${esc(n)}</button>`;
+  const pintar = () => {
+    const mun = municipio();
+    const todas = geo.coloniasDe(mun).map((c) => c.nombre);
+    if (!mun) { caja.innerHTML = '<div class="col-vacio">Primero elija el municipio.</div>'; return; }
+    const q = normTxt(input.value);
+    let html = '';
+    if (!q) {
+      const cerca = cercanas().filter((n) => todas.includes(n));
+      if (cerca.length) html += `<div class="col-tit">📍 Cerca de usted</div>${cerca.map((n) => item(n, 'cerca')).join('')}`;
+      html += `<div class="col-tit">Todas las colonias de ${esc(mun)} (${todas.length})</div>${todas.slice(0, 120).map((n) => item(n)).join('')}`;
+      if (todas.length > 120) html += '<div class="col-vacio">Escriba para buscar entre todas…</div>';
+    } else {
+      // primero las que empiezan con lo escrito (en cualquier palabra), luego las que lo contienen
+      const pal = (n) => normTxt(n).split(/[\s.,()-]+/);
+      const empieza = todas.filter((n) => normTxt(n).startsWith(q) || pal(n).some((w) => w.startsWith(q)));
+      const contiene = todas.filter((n) => !empieza.includes(n) && normTxt(n).includes(q));
+      const res = [...empieza, ...contiene].slice(0, 60);
+      html = res.length ? res.map((n) => item(n)).join('')
+        : '<div class="col-vacio">No aparece en el catálogo del INE. Revise cómo se escribe o déjela así.</div>';
+    }
+    caja.innerHTML = html;
+  };
+  const abrir = () => {
+    abierta = true; pintar(); caja.hidden = false; caja.scrollTop = 0;
+    // en celular, subir el campo para que el teclado no tape la lista
+    setTimeout(() => input.scrollIntoView({ block: 'start', behavior: 'smooth' }), 250);
+  };
+  const cerrar = () => { abierta = false; caja.hidden = true; };
+  input.addEventListener('focus', abrir);
+  input.addEventListener('click', () => { if (!abierta) abrir(); });
+  input.addEventListener('input', () => { if (!abierta) abrir(); else pintar(); });
+  input.addEventListener('blur', () => setTimeout(cerrar, 200));
+  // pointerdown se dispara antes del blur: así el toque en la lista sí cuenta
+  caja.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.col-item'); if (!b) return;
+    e.preventDefault();
+    input.value = b.dataset.n; cerrar(); input.blur();
+    onElegir(b.dataset.n);
+  });
+  return { refrescar: () => { if (abierta) pintar(); }, cerrar };
+}
 
 async function vistaPunto() {
   await geo.cargarGeo();
@@ -167,8 +224,7 @@ async function vistaPunto() {
     <div class="separador"><span>o</span></div>
     <label>Municipio<select name="municipio"><option value="">— Elegir —</option>
       ${MUNICIPIOS.map((m) => `<option ${m.nombre === st.municipio ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select></label>
-    <label>Colonia<input name="colonia" list="dl-col" autocomplete="off" value="${esc(st.colonia)}" placeholder="Empiece a escribir…"></label>
-    <div id="dl-wrap">${listaColonias(st.municipio)}</div>
+    <label for="in-colz">Colonia</label><div class="col-wrap"><input id="in-colz" name="colonia" value="${esc(st.colonia)}" placeholder="Toque para ver la lista o escriba…"></div>
     <div id="sugeridas"></div>
     <div id="res-zona" class="res-sec"></div>
     <div class="fila"><button type="button" class="btn" id="b-cancel">Cancelar</button><button class="btn primario" type="submit">Guardar</button></div>
@@ -191,7 +247,9 @@ async function vistaPunto() {
     st.origen = 'colonia';
     pintarRes();
   };
-  f.municipio.onchange = () => { document.getElementById('dl-wrap').innerHTML = listaColonias(f.municipio.value); f.colonia.value = ''; st.seccion = null; document.getElementById('sugeridas').innerHTML = ''; pintarRes(); };
+  let cercaZona = [];
+  selectorColonia(f.colonia, { municipio: () => f.municipio.value, cercanas: () => cercaZona, onElegir: porColonia });
+  f.municipio.onchange = () => { f.colonia.value = ''; st.seccion = null; cercaZona = []; document.getElementById('sugeridas').innerHTML = ''; pintarRes(); };
   f.colonia.oninput = porColonia; f.colonia.onchange = porColonia;
   pintarRes();
 
@@ -204,8 +262,8 @@ async function vistaPunto() {
       if (!r) { msg.textContent = 'La ubicación no cae dentro de Nuevo León. Escriba municipio y colonia.'; return; }
       msg.textContent = `Ubicación encontrada (±${Math.round(p.coords.accuracy)} m)${p.coords.accuracy > 250 ? '. Precisión baja: confirme la colonia.' : ''}`;
       st = { seccion: r.seccion, municipio: r.municipio, colonia: '', origen: 'gps' };
-      f.municipio.value = r.municipio; document.getElementById('dl-wrap').innerHTML = listaColonias(r.municipio);
-      const cols = geo.coloniasDeSeccion(r.municipio, r.seccion);
+      f.municipio.value = r.municipio;
+      const cols = geo.coloniasDeSeccion(r.municipio, r.seccion); cercaZona = cols;
       f.colonia.value = cols.length === 1 ? cols[0] : ''; st.colonia = f.colonia.value;
       const sug = document.getElementById('sugeridas');
       sug.innerHTML = cols.length > 1 ? `<p class="nota">Colonias de aquí (toque una):</p><div class="chips">${cols.map((c) => `<button type="button" class="chip">${esc(c)}</button>`).join('')}</div>` : '';
@@ -484,8 +542,7 @@ const RENDER = {
     el.innerHTML = `${encabezadoPregunta(p)}
       <label>Municipio<select id="sel-mun">${MUNICIPIOS.map((m) => `<option ${E.r.F5 === m.nombre ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select></label>
       <p class="instr" id="w-mun" ${E.r.F5 !== E.municipio ? '' : 'hidden'}>Es distinto al municipio de su zona de trabajo (${esc(E.municipio)}). Verifique.</p>
-      <label>Colonia<input id="in-col" list="dl-col" autocomplete="off" value="${esc(colVal)}" placeholder="Empiece a escribir…"></label>
-      <div id="dl-wrap">${listaColonias(E.r.F5)}</div>
+      <label for="in-col">Colonia</label><div class="col-wrap"><input id="in-col" value="${esc(colVal)}" placeholder="Toque para ver la lista o escriba…"></div>
       <p class="nota" id="col-msg"></p>
       <button type="button" class="op ns" id="b-nodice">No sabe / prefiere no decir la colonia</button>`;
     const selMun = el.querySelector('#sel-mun'); const inCol = el.querySelector('#in-col'); const msg = el.querySelector('#col-msg');
@@ -493,11 +550,20 @@ const RENDER = {
       const t = inCol.value.trim();
       msg.textContent = t.length > 2 && !geo.buscarColonia(E.r.F5, t) ? 'No aparece en la lista; elíjala si está escrita distinto, o déjela así.' : '';
     };
+    // colonias cercanas: las de la sección donde está el GPS (si es preciso) y la de la zona de trabajo
+    const cercanas = () => {
+      const out = [];
+      const g = E.gps && E.gps.precision <= 250 ? geo.seccionPorPunto(E.gps.lat, E.gps.lng) : null;
+      if (g && g.municipio === E.r.F5) out.push(...geo.coloniasDeSeccion(g.municipio, g.seccion));
+      const z = store.pref.get('punto'); if (z && z.colonia && z.municipio === E.r.F5 && !out.includes(z.colonia)) out.push(z.colonia);
+      return out;
+    };
+    selectorColonia(inCol, { municipio: () => E.r.F5, cercanas, onElegir: revisar });
     selMun.onchange = () => {
       E.r.F5 = selMun.value;
       if (E.r.F5 !== E.municipio) E.r.F5_difiere = true; else delete E.r.F5_difiere;
       el.querySelector('#w-mun').hidden = E.r.F5 === E.municipio;
-      el.querySelector('#dl-wrap').innerHTML = listaColonias(E.r.F5); inCol.value = ''; revisar(); persistir();
+      inCol.value = ''; revisar(); persistir();
     };
     inCol.oninput = revisar; inCol.onchange = revisar;
     el.querySelector('#b-nodice').onclick = () => { E.r.F6_colonia = 'ns'; avanzar(); };
