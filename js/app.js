@@ -98,6 +98,7 @@ async function vistaInicio() {
       </div>
       ${MODO_PRACTICA ? '' : `<button class="btn" id="b-sync">Sincronizar ahora</button><p class="nota" id="sync-msg"></p>`}
     </section>
+    <p class="nota version">Versión ${APP_VERSION}</p>
   </main>`;
 
   document.getElementById('b-salir').onclick = async () => {
@@ -765,6 +766,7 @@ async function finalizar(estado) {
 }
 
 function vistaFin(estado, folio) {
+  if (window.__actualizar) { window.__actualizar = false; setTimeout(() => location.reload(), 2500); }
   const txt = { completa: 'Entrevista completa', rechazo: 'Rechazo registrado', no_elegible: 'No elegible registrado', incompleta: 'Entrevista incompleta guardada' }[estado];
   $app.innerHTML = `${cabecera()}
   <main class="centro"><div class="card fin">
@@ -783,7 +785,16 @@ function vistaFin(estado, folio) {
 async function arrancar() {
   store.pedirPersistencia();
   geo.cargarGeo();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+    // Hay versión nueva: recargar sola, salvo a mitad de una entrevista (se aplicará al terminar).
+    let recargada = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (recargada) return;
+      if (E) { window.__actualizar = true; return; }
+      recargada = true; location.reload();
+    });
+  }
   window.addEventListener('online', () => { if (perfil && !E) { remote.sincronizar(); if (document.getElementById('k-pend')) sincronizarUI(false); } });
   setInterval(() => { if (perfil && navigator.onLine) remote.sincronizar(); }, 120000);
   perfil = remote.perfilLocal();

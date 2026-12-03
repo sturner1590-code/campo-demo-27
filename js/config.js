@@ -6,7 +6,7 @@
 export const SUPABASE_URL = '';        // ej. 'https://xxxxxxxx.supabase.co'
 export const SUPABASE_ANON_KEY = '';   // anon public key (NO la service_role)
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.2.0';
 export const META_TOTAL = 1200;              // entrevistas efectivas objetivo
 export const ENTREVISTAS_POR_SECCION = 12;
 export const DURACION_MINIMA_MIN = 4;        // menos que esto se marca como sospechosa

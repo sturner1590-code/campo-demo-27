@@ -1,5 +1,5 @@
 // Cambiar CACHE_NAME en cada deploy para forzar la actualización en las tabletas.
-const CACHE_NAME = 'encuesta-nl27-v13';
+const CACHE_NAME = 'encuesta-nl27-v14';
 const ARCHIVOS = [
   './', './index.html', './admin.html', './manifest.webmanifest',
   './css/app.css', './css/admin.css',

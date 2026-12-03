@@ -222,3 +222,5 @@ label[for="in-col"], label[for="in-colz"] { margin-bottom: 0; }
 .col-item:active, .col-item:hover { background: #eef3fb; }
 .col-item.cerca { font-weight: 700; }
 .col-vacio { padding: 12px 14px; color: var(--ink2); font-size: 14px; }
+
+.version { text-align: center; margin: 4px 0 20px; }
