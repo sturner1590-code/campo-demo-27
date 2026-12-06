@@ -19,7 +19,7 @@ let perfil = null;
 let D = null;          // datos cargados
 let validas = [];      // completas no anuladas, con NSE y pesos
 let tab = 'resumen';
-const F = { region: '', sexo: '', grupo_edad: '', ponderado: true, efectivo: false };
+const F = { region: '', sexo: '', grupo_edad: '', ponderado: true, efectivo: false, modo: '', origen: '' };
 let mapa = null;
 
 // ------------------------------------------------------------ tooltip
@@ -63,14 +63,21 @@ async function cargar() {
     localStorage.setItem('enl27_demo_generado', VER_DEMO);
     D = await remote.cargarPanel(perfil);
   }
+  // Campo y autollenado se analizan por separado. Por omisión: campo si ya hay entrevistas de campo.
+  if (!F.modo) F.modo = D.encuestas.some((r) => A.modoDe(r) === 'campo') || !D.encuestas.some((r) => A.modoDe(r) === 'autollenado') ? 'campo' : 'autollenado';
   recalcular();
   pintar();
 }
 
-function recalcular() { validas = A.preparar(D.encuestas, D.config); }
+const deOrigen = (r) => !F.origen || (F.origen === '_anuncios' ? !['compartido', 'directo'].includes(r.origen || 'directo') : (r.origen || 'directo') === F.origen);
+function recalcular() {
+  validas = A.preparar(D.encuestas.filter((r) => F.modo !== 'autollenado' || deOrigen(r)), D.config, F.modo);
+}
+const esAuto = (r) => A.modoDe(r) === 'autollenado';
+const origenes = () => [...new Set(D.encuestas.filter(esAuto).map((r) => r.origen || 'directo'))].sort();
 const filtradas = () => validas.filter((r) => (!F.region || r.region === F.region) && (!F.sexo || r.sexo === F.sexo)
   && (!F.grupo_edad || A.valor(r, 'grupo_edad') === F.grupo_edad));
-const nomEnc = (id) => { const e = D.encuestadores.find((x) => x.id === id); return e ? e.nombre : id; };
+const nomEnc = (id) => { if (!id || id === 'autollenado') return 'Autollenado (liga)'; const e = D.encuestadores.find((x) => x.id === id); return e ? e.nombre : id; };
 const esAdmin = () => perfil.rol === 'admin';
 
 // ------------------------------------------------------------ alertas de calidad
@@ -81,6 +88,16 @@ function calcularAlertas() {
   E.forEach((r) => {
     const R = r.respuestas || {}; const q = r.calidad || {};
     const comp = r.estado === 'completa';
+    if (esAuto(r)) {   // autollenado: otras señales (no hay encuestador ni GPS)
+      if (comp && q.excluir) add(r, `No cuenta: ${(q.motivos || []).join('; ')}`, 'calidad');
+      if (comp && q.misma_huella_24h >= 3) add(r, `Mismo navegador/modelo ${q.misma_huella_24h} veces en 24 h (posible repetición)`, 'calidad');
+      if (comp && q.misma_red_24h >= 10) add(r, `${q.misma_red_24h} respuestas desde la misma red en 24 h`);
+      if (comp && q.pct_rapidas != null && q.pct_rapidas >= 50) add(r, `${q.pct_rapidas}% de las pantallas en menos de 1.2 s`, 'calidad');
+      if (comp && q.conoce_ficticio) add(r, 'Dijo conocer al nombre ficticio (revisar atención)');
+      if (comp && R.UBI === 'otro_municipio') add(r, `Su ubicación no está en ${R.F5}, el municipio que declaró`);
+      if (comp && R.UBI === 'fuera_nl') add(r, 'Su ubicación está fuera de Nuevo León');
+      return;
+    }
     if (comp && r.duracion_seg && r.duracion_seg < DURACION_MINIMA_MIN * 60) add(r, `Duró ${fmt(r.duracion_seg / 60, 1)} min (menos de ${DURACION_MINIMA_MIN})`, 'calidad');
     if (comp && q.seg_por_pregunta != null && q.seg_por_pregunta < SEG_POR_PREGUNTA_MIN) add(r, `Muy rápida: ${fmt(q.seg_por_pregunta, 1)} s por pregunta`, 'calidad');
     if (comp && q.pct_rapidas != null && q.pct_rapidas >= 40) add(r, `${q.pct_rapidas}% de las pantallas se contestaron en menos de 1.5 s`, 'calidad');
@@ -97,7 +114,7 @@ function calcularAlertas() {
   });
   // por encuestador: entrevistas encimadas y tiempo entre entrevistas
   const porEnc = {};
-  E.filter((r) => r.inicio && r.fin).forEach((r) => (porEnc[r.encuestador_id] = porEnc[r.encuestador_id] || []).push(r));
+  E.filter((r) => r.inicio && r.fin && !esAuto(r)).forEach((r) => (porEnc[r.encuestador_id] = porEnc[r.encuestador_id] || []).push(r));
   Object.values(porEnc).forEach((l) => {
     l.sort((a, b) => a.inicio.localeCompare(b.inicio));
     for (let i = 1; i < l.length; i++) {
@@ -126,7 +143,7 @@ function distanciaM(a, b) {
 const hashId = (id) => { let h = 2166136261; for (const c of String(id)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 function muestraVerificacion() {
   const porEnc = {};
-  D.encuestas.filter((r) => r.estado === 'completa').forEach((r) => (porEnc[r.encuestador_id] = porEnc[r.encuestador_id] || []).push(r));
+  D.encuestas.filter((r) => r.estado === 'completa' && !esAuto(r)).forEach((r) => (porEnc[r.encuestador_id] = porEnc[r.encuestador_id] || []).push(r));
   const sel = new Set();
   Object.values(porEnc).forEach((l) => {
     const meta = Math.ceil((l.length * PCT_VERIFICAR) / 100);
@@ -175,7 +192,14 @@ const tarjeta = (titulo, cuerpo, extra = '') => `<section class="card graf"><div
 
 function filtrosHTML(conEfectivo = false) {
   const sel = (k, ops, t) => `<label class="filtro">${t}<select data-f="${k}"><option value="">Todos</option>${ops.map(([v, l]) => `<option value="${esc(v)}" ${F[k] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+  const hayAuto = D.encuestas.some(esAuto);
+  const origs = origenes();
   return `<div class="filtros">
+    ${hayAuto ? `<label class="filtro">Levantamiento<select data-f="modo"><option value="campo" ${F.modo === 'campo' ? 'selected' : ''}>En campo (encuestadores)</option>
+      <option value="autollenado" ${F.modo === 'autollenado' ? 'selected' : ''}>Por liga (autollenado)</option></select></label>` : ''}
+    ${hayAuto && F.modo === 'autollenado' ? `<label class="filtro">Origen<select data-f="origen"><option value="">Todos</option>
+      <option value="_anuncios" ${F.origen === '_anuncios' ? 'selected' : ''}>Solo anuncios (sin compartidos ni directos)</option>
+      ${origs.map((o) => `<option value="${esc(o)}" ${F.origen === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>` : ''}
     ${sel('region', Object.entries(REGIONES), 'Región')}
     ${sel('sexo', [['H', 'Hombres'], ['M', 'Mujeres']], 'Sexo')}
     ${sel('grupo_edad', ['18-29', '30-44', '45-59', '60+'].map((x) => [x, x]), 'Edad')}
@@ -185,7 +209,10 @@ function filtrosHTML(conEfectivo = false) {
 }
 function enlazarFiltros(el, repintar) {
   el.querySelectorAll('[data-f]').forEach((i) => i.onchange = () => {
-    F[i.dataset.f] = i.type === 'checkbox' ? i.checked : i.value; repintar(el);
+    F[i.dataset.f] = i.type === 'checkbox' ? i.checked : i.value;
+    if (i.dataset.f === 'modo') F.origen = '';
+    if (['modo', 'origen'].includes(i.dataset.f)) recalcular();
+    repintar(el);
   });
 }
 
@@ -202,10 +229,67 @@ function colorVoto(v, escKey) {
 }
 const NO_EFECTIVO = ['no_decide', 'no_contesta', 'ns', 'no_votaria'];
 
+function enlazarModo(el) {
+  const s = el.querySelector('#sel-modo');
+  if (s) s.onchange = () => { F.modo = s.value; F.origen = ''; recalcular(); VISTAS.resumen(el); };
+}
+
+// Resumen del levantamiento por liga: completas válidas, descartes por calidad y origen de las respuestas.
+function resumenAuto(el, E, selModo) {
+  const comp = E.filter((r) => r.estado === 'completa');
+  const excl = comp.filter(A.excluidaAuto);
+  const cuota = E.filter((r) => r.respuestas?.motivo === 'cuota_llena');
+  const noel = E.filter((r) => r.estado === 'no_elegible' && r.respuestas?.motivo !== 'cuota_llena');
+  const durs = comp.filter((r) => r.duracion_seg).map((r) => r.duracion_seg / 60).sort((a, b) => a - b);
+  const porOrigen = {};
+  E.forEach((r) => {
+    const o = r.origen || 'directo'; const x = porOrigen[o] = porOrigen[o] || { o, comp: 0, val: 0, excl: 0, cuota: 0, noel: 0 };
+    if (r.estado === 'completa') { x.comp++; if (A.excluidaAuto(r)) x.excl++; else if (r.revision !== 'anulada') x.val++; }
+    if (r.respuestas?.motivo === 'cuota_llena') x.cuota++; else if (r.estado === 'no_elegible') x.noel++;
+  });
+  const filas = Object.values(porOrigen).sort((a, b) => b.comp - a.comp);
+  const dias = {}; comp.forEach((r) => { const d = (r.fin || '').slice(0, 10); dias[d] = (dias[d] || 0) + 1; });
+  const serie = Object.entries(dias).sort(); const maxD = Math.max(...serie.map((x) => x[1]), 1);
+  const base = filas.filter((x) => ['compartido', 'directo'].includes(x.o)).reduce((s, x) => s + x.val, 0);
+  // confirmación opcional del municipio con la ubicación del teléfono
+  const ubi = {}; comp.forEach((r) => { const v = r.respuestas?.UBI || 'sin_dato'; ubi[v] = (ubi[v] || 0) + 1; });
+  const compartieron = (ubi.coincide || 0) + (ubi.otro_municipio || 0) + (ubi.fuera_nl || 0);
+  const ETQ_UBI = { coincide: 'Coincide con el municipio declarado', otro_municipio: 'Está en otro municipio de NL', fuera_nl: 'Fuera de Nuevo León',
+    imprecisa: 'Ubicación imprecisa (no se pudo confirmar)', negado: 'Negó el permiso', no_compartio: 'Prefirió no compartirla', sin_gps: 'Sin GPS disponible', sin_dato: 'Sin dato' };
+  el.innerHTML = `${selModo}
+    <div class="kpi-fila">
+      <div class="kpi grande"><small>Válidas (pasan calidad)</small><b>${fmt(validas.length)}</b><span>${F.origen ? 'con el origen elegido' : 'todos los orígenes'}</span></div>
+      <div class="kpi"><small>No cuentan por calidad</small><b>${fmt(excl.length)}</b><span>${fmt(comp.length ? (100 * excl.length) / comp.length : 0, 0)}% de las completas</span></div>
+      <div class="kpi"><small>Cuota llena</small><b>${fmt(cuota.length)}</b><span>se les agradeció sin contar</span></div>
+      <div class="kpi"><small>No elegibles</small><b>${fmt(noel.length)}</b><span>menores o sin credencial de NL</span></div>
+      <div class="kpi"><small>Duración mediana</small><b>${fmt(durs.length ? durs[Math.floor(durs.length / 2)] : null, 1)}</b><span>minutos</span></div>
+    </div>
+    <div class="grid2">
+      ${tarjeta('Respuestas por origen de la liga', `<table class="tabla"><thead><tr><th>Origen</th><th class="num">Completas</th><th class="num">Válidas</th><th class="num">No cuentan</th><th class="num">Cuota llena</th><th class="num">No elegibles</th></tr></thead><tbody>
+        ${filas.map((x) => `<tr><td>${esc(x.o)}</td><td class="num">${x.comp}</td><td class="num"><b>${x.val}</b></td><td class="num">${x.excl}</td><td class="num">${x.cuota}</td><td class="num">${x.noel}</td></tr>`).join('') || '<tr><td colspan="6">Aún no hay respuestas.</td></tr>'}</tbody></table>
+        <p class="nota">«compartido» = llegó por la liga que comparten quienes ya contestaron; «directo» = sin etiqueta. Pueden venir de la red del candidato:
+        úselas para temas, no para medir intención de voto (${fmt(base)} válidas). Para medir, filtre «Solo anuncios».</p>`)}
+      ${tarjeta('Completas por día', serie.length ? `<div class="columnas">${serie.map(([d, n]) => `
+        <div class="col" data-tip="<b>${esc(d)}</b><br>${n} completas"><span class="col-val">${n}</span><i style="height:${(100 * n) / maxD}%"></i><small>${esc(d.slice(5))}</small></div>`).join('')}</div>` : '<p class="nota">Aún no hay respuestas.</p>')}
+      ${tarjeta(`Municipio confirmado con ubicación <small>(opcional para quien contesta)</small>`, `<table class="tabla"><tbody>
+        ${Object.entries(ubi).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(ETQ_UBI[k] || k)}</td><td class="num">${n}</td><td class="num">${fmt(comp.length ? (100 * n) / comp.length : 0, 0)}%</td></tr>`).join('') || '<tr><td>Sin respuestas.</td></tr>'}</tbody></table>
+        <p class="nota">De quienes la compartieron (${fmt(compartieron)}), ${fmt(compartieron ? (100 * (ubi.coincide || 0)) / compartieron : 0, 0)}% está en el municipio que declaró.
+        Sirve para saber qué tan confiable es lo declarado; no se guarda ninguna ubicación, solo el resultado.</p>`)}
+    </div>
+    <p class="nota">Encuesta por liga, no probabilística: los resultados se ajustan (ponderan) a la lista nominal por sexo, edad y región, pero su margen real es mayor
+    que el de una encuesta en campo. Úsela para tendencias y para comparar entre semanas y municipios.</p>`;
+  enlazarModo(el);
+}
+
 // ------------------------------------------------------------ vistas
 const VISTAS = {
   resumen(el) {
-    const E = D.encuestas;
+    const E = D.encuestas.filter((r) => A.modoDe(r) === F.modo);
+    const hayAuto = D.encuestas.some(esAuto);
+    const selModo = hayAuto ? `<div class="filtros"><label class="filtro">Levantamiento<select id="sel-modo">
+      <option value="campo" ${F.modo === 'campo' ? 'selected' : ''}>En campo (encuestadores)</option>
+      <option value="autollenado" ${F.modo === 'autollenado' ? 'selected' : ''}>Por liga (autollenado)</option></select></label></div>` : '';
+    if (F.modo === 'autollenado') return resumenAuto(el, E, selModo);
     const c = (e) => E.filter((r) => r.estado === e).length;
     const comp = c('completa'); const rech = c('rechazo'); const noel = c('no_elegible'); const inc = c('incompleta');
     const anul = E.filter((r) => r.revision === 'anulada').length;
@@ -223,7 +307,7 @@ const VISTAS = {
     const metaReg = A.PONDERACION_DEFECTO.region;
     const reg = Object.keys(REGIONES).map((k) => ({ k, n: validas.filter((r) => r.region === k).length, esperado: Math.round((META_TOTAL * (D.config.ponderacion?.region?.[k] ?? metaReg[k])) / 100) }));
 
-    el.innerHTML = `
+    el.innerHTML = `${selModo}
     <div class="kpi-fila">
       <div class="kpi grande"><small>Completas válidas</small><b>${fmt(validas.length)}</b><span>de ${fmt(META_TOTAL)} · ${fmt((100 * validas.length) / META_TOTAL, 0)}%</span>
         <div class="avance"><i style="width:${Math.min(100, (100 * validas.length) / META_TOTAL)}%"></i></div></div>
@@ -241,6 +325,7 @@ const VISTAS = {
         <td><div class="mini-av"><i style="width:${Math.min(100, x.esperado ? (100 * x.n) / x.esperado : 0)}%"></i></div></td></tr>`).join('')}</tbody></table>`)}
     </div>
     ${esAdmin() && validas.length ? tarjeta('Escenario 1 · vista rápida', barras(A.frecuencias(validas, 'D2', true).filas, { color: colorVoto, n: validas.length }), '<span class="nota">ponderado</span>') : ''}`;
+    enlazarModo(el);
   },
 
   resultados(el) {
@@ -477,6 +562,17 @@ const VISTAS = {
         <button class="btn primario" id="g-nse">Guardar tabla NSE</button>`)}
       ${tarjeta('Secciones de la muestra', `<p class="nota">CSV con encabezados: <code>seccion,municipio,meta,H,M,18-29,30-44,45-59,60+</code> (los de cuota son opcionales). La región se asigna sola por municipio.</p>
         <input type="file" id="f-secs" accept=".csv,text/csv"><p class="nota">${D.secciones.length} secciones cargadas.</p>`)}
+      ${tarjeta('Autollenado por liga · «Opinión Nuevo León 2027»', `
+        <label class="chk"><input type="checkbox" id="c-auto" ${D.config.auto_activo === true ? 'checked' : ''}> Encuesta abierta (recibe respuestas)</label>
+        <p class="nota">Cerrada, la liga muestra «La encuesta está cerrada por ahora».${MODO_PRACTICA ? ' (En la demostración siempre acepta respuestas.)' : ''}</p>
+        <h4>Cuotas</h4>
+        <textarea id="t-cuo" rows="9" class="json">${esc(JSON.stringify(D.config.cuotas_auto || { meta: 1200, sexo: pond.sexo, grupo_edad: pond.grupo_edad, region: pond.region }, null, 2))}</textarea>
+        <p class="nota">Meta total y % de la lista nominal por sexo, edad y región. Cuando una celda llega a meta × % (+10%), a esas personas se les agradece y no cuentan.</p>
+        <button class="btn primario" id="g-cuo">Guardar cuotas</button>
+        <h4>Ligas con origen</h4>
+        <p class="nota">Use una liga distinta por anuncio o canal para saber de dónde llega cada respuesta (columna «origen»).</p>
+        <div class="fila"><input id="in-ori" placeholder="ej. fb_amm_jovenes" style="flex:1"><button class="btn" id="b-liga">Generar liga</button></div>
+        <p class="nota" id="liga-out"></p>`)}
       ${MODO_PRACTICA ? tarjeta('Datos de prueba (modo práctica)', `<p class="nota">Genera entrevistas ficticias al azar para probar el panel. No son resultados reales.</p>
         <div class="fila"><button class="btn" id="b-gen">Generar 300 de prueba</button><button class="btn" id="b-del">Borrar todo</button></div>`) : ''}
     </div>`;
@@ -485,6 +581,17 @@ const VISTAS = {
     };
     el.querySelector('#g-pond').onclick = () => guardarJSON('#t-pond', 'ponderacion');
     el.querySelector('#g-nse').onclick = () => guardarJSON('#t-nse', 'nse_puntos');
+    el.querySelector('#g-cuo').onclick = () => guardarJSON('#t-cuo', 'cuotas_auto');
+    el.querySelector('#c-auto').onchange = async (e) => {
+      try { await remote.guardarConfig('auto_activo', e.target.checked); D.config.auto_activo = e.target.checked; } catch (x) { alert(x.message); e.target.checked = !e.target.checked; }
+    };
+    el.querySelector('#b-liga').onclick = () => {
+      const o = el.querySelector('#in-ori').value.trim().toLowerCase().replace(/[^a-z0-9_\-.]/g, '_').slice(0, 60);
+      if (!o) return;
+      const url = new URL('responder.html', location.href); url.searchParams.set('o', o);
+      el.querySelector('#liga-out').innerHTML = `<code>${esc(url.href)}</code>`;
+      navigator.clipboard?.writeText(url.href).catch(() => {});
+    };
     el.querySelector('#f-secs').onchange = async (e) => {
       const txt = await e.target.files[0].text();
       const { MUNICIPIOS, regionDe } = await import('./catalogos.js');

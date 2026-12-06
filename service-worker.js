@@ -1,13 +1,13 @@
 // Cambiar CACHE_NAME en cada deploy para forzar la actualización en las tabletas.
-const CACHE_NAME = 'encuesta-nl27-v14';
+const CACHE_NAME = 'encuesta-nl27-v16';
 const ARCHIVOS = [
-  './', './index.html', './admin.html', './manifest.webmanifest',
-  './css/app.css', './css/admin.css',
+  './', './index.html', './admin.html', './responder.html', './manifest.webmanifest',
+  './css/app.css', './css/admin.css', './css/responder.css',
   './js/config.js', './js/catalogos.js', './js/cuestionario.js', './js/store.js', './js/remote.js',
-  './js/boleta.js', './js/geo.js', './js/app.js', './js/admin.js', './js/analisis.js', './js/demo.js',
+  './js/boleta.js', './js/geo.js', './js/app.js', './js/admin.js', './js/analisis.js', './js/demo.js', './js/responder.js', './js/cuestionario-auto.js',
   './vendor/supabase.js', './vendor/xlsx.full.min.js', './vendor/leaflet.js', './vendor/leaflet.css',
   './data/secciones_nl.json', './data/colonias_nl.json',
-  './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
+  './icons/icon.svg', './icons/opinion.svg', './icons/icon-192.png', './icons/icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {

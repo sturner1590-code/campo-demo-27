@@ -123,6 +123,58 @@ export async function secciones() {
 
 export const grupoEdad = (e) => (e >= 60 ? '60+' : e >= 45 ? '45-59' : e >= 30 ? '30-44' : '18-29');
 
+// ---------------- Autollenado (liga pública, sin usuario) ----------------
+// Cliente aparte, sin sesión: así no se mezcla con la de un encuestador en el mismo teléfono.
+let _sbPublico = null;
+function sbPublico() {
+  if (MODO_PRACTICA) return null;
+  if (!_sbPublico) {
+    _sbPublico = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, storageKey: 'onl27_publico' },
+    });
+  }
+  return _sbPublico;
+}
+
+/** Guarda una respuesta de autollenado. Devuelve 'ok' | 'duplicada' | 'cuota_llena' | 'cerrada' | 'limite'. */
+export async function guardarAutollenado(reg) {
+  if (MODO_PRACTICA) {
+    await store.guardar('practica', { ...reg, encuestador_id: 'autollenado', encuestador_usuario: 'autollenado',
+      encuestador_nombre: 'Autollenado (liga)', revision: 'pendiente' });
+    return 'ok';
+  }
+  const { data, error } = await sbPublico().rpc('guardar_autollenado', { p: reg });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** ¿Sigue abierta la cuota de este perfil? true = puede contestar. Si no se puede saber, deja pasar. */
+export async function cuotaAuto(sexo, edad, region) {
+  if (MODO_PRACTICA) {
+    const cfg = store.pref.get('config_practica', {});
+    const q = cfg.cuotas_auto; if (!q || !q.meta) return true;
+    const l = (await store.todos('practica')).filter((r) => r.modo === 'autollenado' && r.estado === 'completa');
+    return cuotaAbiertaLocal(q, l, sexo, edad, region);
+  }
+  try {
+    const { data, error } = await sbPublico().rpc('cuota_autollenado', { p_sexo: sexo, p_edad: edad, p_region: region });
+    return error ? true : data !== false;
+  } catch (_) { return true; }
+}
+
+/** Misma regla que la función de la base: cada dimensión con meta × % de la lista nominal (+10% de holgura). */
+export function cuotaAbiertaLocal(q, lista, sexo, edad, region) {
+  const tope = (pct) => Math.ceil(((q.meta || 0) * Number(pct || 0) * 1.1) / 100);
+  const g = grupoEdad(edad);
+  const chk = (dim, v, campo) => {
+    const pct = q[dim] && q[dim][v]; if (pct === undefined) return true;
+    return lista.filter(campo).length < tope(pct);
+  };
+  return chk('sexo', sexo, (r) => r.sexo === sexo)
+    && chk('grupo_edad', g, (r) => r.edad && grupoEdad(r.edad) === g)
+    && chk('region', region, (r) => r.region === region);
+}
+
 // ---------------- Panel (supervisor / admin) ----------------
 async function paginar(q) {
   const out = []; const N = 1000;
@@ -139,7 +191,7 @@ export async function cargarPanel(perfil) {
   if (MODO_PRACTICA) {
     const enc = await store.todos('practica');
     const encuestadores = {};
-    enc.forEach((r) => { encuestadores[r.encuestador_id] = { id: r.encuestador_id, usuario: r.encuestador_usuario || r.encuestador_id,
+    enc.filter((r) => r.encuestador_id !== 'autollenado').forEach((r) => { encuestadores[r.encuestador_id] = { id: r.encuestador_id, usuario: r.encuestador_usuario || r.encuestador_id,
       nombre: r.encuestador_nombre || r.encuestador_id, rol: 'encuestador', activo: true }; });
     return { encuestas: enc.map((r) => ({ ...r, revision: r.revision || 'pendiente' })),
       encuestadores: Object.values(encuestadores), secciones: store.pref.get('secciones_practica', []),

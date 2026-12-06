@@ -1,0 +1,38 @@
+/* ===================== Opinión Nuevo León 2027 (autollenado) ===================== */
+body.responder { --pri: #0f3b5f; --sel: #0f3b5f; background: #f4f6f8; }
+.r-top { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 18px; background: #0f3b5f; color: #fff; }
+.r-marca { font-weight: 800; letter-spacing: -.01em; }
+.r-demo { background: #ffcf33; color: #3b2c00; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+.r-main { max-width: 640px; margin: 0 auto; padding: 18px 16px 110px; }
+.r-nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; gap: 12px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); border-top: 1px solid var(--line); }
+.r-nav .btn { min-width: 120px; }
+
+.r-portada h1 { font-size: 28px; letter-spacing: -.02em; margin: 14px 0 10px; }
+.r-lead { font-size: 19px; color: var(--ink2); margin: 0 0 14px; }
+.r-puntos { padding-left: 20px; margin: 0 0 22px; color: var(--ink); } .r-puntos li { margin: 6px 0; }
+.r-portada .btn.enorme { width: 100%; }
+.r-portada .btn-link { display: block; margin: 10px auto 0; color: var(--ink2); }
+.r-aviso { margin-top: 22px; font-size: 14px; color: var(--ink2); background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.r-aviso summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.r-trampa { position: absolute !important; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
+.r-rejilla { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.r-fila { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #fff;
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.r-fila > span { font-weight: 600; }
+.r-fila.col { flex-direction: column; align-items: stretch; }
+.r-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.r-chips.cinco { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.chip { min-height: 44px; min-width: 56px; padding: 6px 10px; border-radius: 10px; border: 2px solid var(--line);
+  background: #fff; font-weight: 600; cursor: pointer; font-size: 15px; }
+.r-chips.cinco .chip { min-width: 0; padding: 6px 2px; font-size: 13px; }
+.chip.sel { background: var(--sel); border-color: var(--sel); color: #fff; }
+
+.r-fin { text-align: center; padding-top: 6vh; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.r-fin h2 { font-size: 24px; }
+.r-compartir { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; margin-top: 10px;
+  background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.r-compartir p { margin: 0; font-weight: 600; }
+body.responder .secreto { background: #e9e6df; }

@@ -59,10 +59,19 @@ export function valor(reg, key) {
   return reg.respuestas ? reg.respuestas[key] : undefined;
 }
 
-/** Prepara registros: NSE y pesos. Solo completas y no anuladas entran al análisis. */
-export function preparar(encuestas, config) {
+/** Modo de levantamiento de un registro (los viejos no traen el campo: son de campo). */
+export const modoDe = (r) => r.modo || 'campo';
+/** Autollenado que no pasa los filtros de calidad (atención, tiempo mínimo, nombre ficticio). */
+export const excluidaAuto = (r) => modoDe(r) === 'autollenado' && !!(r.calidad && r.calidad.excluir);
+
+/**
+ * Prepara registros: NSE y pesos. Solo completas, no anuladas y (en autollenado) que pasan
+ * los filtros de calidad. Se pondera POR SEPARADO cada modo: nunca se mezclan campo y liga.
+ */
+export function preparar(encuestas, config, modo = null) {
   const tabla = config.nse_puntos;
-  const validas = encuestas.filter((r) => r.estado === 'completa' && r.revision !== 'anulada');
+  const validas = encuestas.filter((r) => r.estado === 'completa' && r.revision !== 'anulada' && !excluidaAuto(r)
+    && (!modo || modoDe(r) === modo));
   validas.forEach((r) => { r._nse = calcularNSE(r.respuestas || {}, tabla); r._w = 1; });
   rake(validas, config.ponderacion || PONDERACION_DEFECTO);
   return validas;
@@ -158,21 +167,24 @@ export function cruce(rows, keyFila, keyCol, ponderado) {
 export const margen = (n, deff = 1.5) => (n ? 1.96 * Math.sqrt((0.25 * deff) / n) * 100 : null);
 
 // ------------------------------------------------------------ exportación
-const META_COLS = ['folio', 'estado', 'revision', 'encuestador', 'seccion', 'municipio', 'region', 'sexo', 'edad',
+const META_COLS = ['folio', 'modo', 'origen', 'excluida_calidad', 'estado', 'revision', 'encuestador', 'seccion', 'municipio', 'region', 'sexo', 'edad',
   'grupo_edad', 'nse', 'inicio', 'fin', 'duracion_min', 'lat', 'lng', 'gps_precision', 'peso',
   'seg_por_pregunta', 'pct_primera_opcion', 'pct_pantallas_rapidas', 'boleta_seg', 'verificacion'];
 
 export function exportarExcel(encuestas, encuestadores, config, verVotos) {
   const XLSX = window.XLSX;
-  const nombre = (id) => { const e = encuestadores.find((x) => x.id === id); return e ? e.usuario : id; };
-  const validas = preparar(encuestas.map((r) => ({ ...r })), config);
+  const nombre = (id) => { if (!id || id === 'autollenado') return 'autollenado'; const e = encuestadores.find((x) => x.id === id); return e ? e.usuario : id; };
+  // pesos calculados por separado en cada modo (campo y autollenado)
+  const copia = encuestas.map((r) => ({ ...r }));
+  const validas = [...preparar(copia, config, 'campo'), ...preparar(copia, config, 'autollenado')];
   const pesos = new Map(validas.map((r) => [r.id, r._w]));
   const vars = DIC.filter((d) => verVotos || !d.secreto).map((d) => d.key);
-  const extra = ['F5_difiere', 'motivo', 'abandono_en', 'D_estado', 'D_seg'];
+  const extra = ['F5_difiere', 'motivo', 'abandono_en', 'D_estado', 'D_seg', 'ATN', 'UBI', 'UBI_m'];
 
   const fila = (r, etiquetas) => {
     const o = {
-      folio: r.folio, estado: r.estado, revision: r.revision, encuestador: nombre(r.encuestador_id), seccion: r.seccion,
+      folio: r.folio, modo: modoDe(r), origen: r.origen || '', excluida_calidad: excluidaAuto(r) ? (r.calidad.motivos || []).join('; ') : '',
+      estado: r.estado, revision: r.revision, encuestador: nombre(r.encuestador_id), seccion: r.seccion,
       municipio: r.municipio, region: r.region, sexo: r.sexo, edad: r.edad, grupo_edad: r.edad ? grupoEdad(r.edad) : '',
       nse: calcularNSE(r.respuestas || {}, config.nse_puntos) || '', inicio: r.inicio, fin: r.fin,
       duracion_min: r.duracion_seg ? +(r.duracion_seg / 60).toFixed(1) : '', lat: r.lat, lng: r.lng,
